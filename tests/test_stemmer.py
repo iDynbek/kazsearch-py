@@ -230,3 +230,68 @@ class TestAnalyzer:
 
     def test_stopwords_file_loads(self):
         assert len(load_stopwords(DATA / "kaz_stopwords.stop")) > 50
+
+
+# -------------------------------------------------------------------- ladder
+from kazsearch.ladder import ladder, rungs  # noqa: E402
+
+
+class TestLadder:
+    """Ladder stemming keeps every reachable analysis, not just the winner."""
+
+    @pytest.mark.parametrize(
+        "word,target",
+        [
+            # Cases where stem() picks wrong in BOTH directions but the
+            # correct root is still reachable in the BFS.
+            ("маманда", "маман"),      # stem() over-strips to мама
+            ("саһатымыз", "саһат"),    # stem() over-strips to саһа
+            ("гуртымыз", "гурт"),      # stem() over-strips to гур
+            ("жанышта", "жаныш"),      # stem() under-strips, keeps the input
+            # Cases stem() already gets right must not regress.
+            ("мектептерімізде", "мектеп"),
+            ("балаларға", "бала"),
+            ("кітабы", "кітап"),       # via sound-change repair
+            ("орны", "орын"),          # via elision restore
+        ],
+    )
+    def test_correct_root_is_on_the_ladder(self, cfg, word, target):
+        assert target in ladder(word, cfg)
+
+    def test_input_is_always_the_first_rung(self, cfg):
+        assert ladder("мектептер", cfg)[0] == "мектептер"
+
+    def test_rungs_are_ordered_longest_first(self, cfg):
+        forms = ladder("мектептерімізде", cfg)
+        assert forms == sorted(forms, key=len, reverse=True)
+
+    def test_canonical_stem_is_always_included(self, cfg):
+        for w in ["мектептерімізде", "балаларға", "таратқандар", "кітабы"]:
+            assert stem(w, cfg) in ladder(w, cfg)
+
+    def test_steps_increase_down_the_ladder(self, cfg):
+        rs = rungs("мектептерімізде", cfg)
+        assert rs[0].steps == 0
+        assert rs[-1].steps > 0
+
+    def test_glide_only_loanword_cannot_be_laddered(self, cfg):
+        # шлюз has no harmony-bearing vowel (ю is a glide, and is not counted
+        # as a vowel at all), so it has zero syllables and no strip is legal.
+        # This is the one failure class the ladder cannot reach.
+        assert ladder("шлюздар", cfg) == ["шлюздар"]
+
+    def test_max_rungs_is_respected(self, cfg):
+        assert len(ladder("мектептерімізде", cfg, max_rungs=2)) == 2
+
+    def test_empty_and_degenerate(self, cfg):
+        assert ladder("", cfg) == []
+        assert ladder("а", cfg) == ["а"]
+
+    def test_latin_is_not_laddered(self, cfg):
+        # Transliteration already multiplies readings; laddering on top is noise.
+        assert ladder("almalar", cfg) == ["almalar", "алма"]
+
+    def test_stem_is_unchanged_by_ladder_module(self, cfg):
+        # The ladder is additive — parity with the Rust reference must hold.
+        assert stem("мектептерімізде", cfg) == "мектеп"
+        assert stem("маманда", cfg) == "мама"

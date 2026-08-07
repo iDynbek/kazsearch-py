@@ -131,6 +131,39 @@ the overstemming guards (`қорған` stays whole, `сауда` does not becom
 harmony including the glide-only neutral case, and the prefix tables agreeing
 with the scalar harmony function at every offset.
 
+## Ladder stemming
+
+`stem()` commits to one analysis, and when its scorer picks wrong the term is
+lost. It picks wrong in both directions:
+
+| word | `stem()` | correct root |
+|---|---|---|
+| `маманда` | `мама` | `маман` — over-stripped |
+| `жанышта` | `жанышта` | `жаныш` — under-stripped |
+
+In both cases the correct root **was reachable in the BFS**; only the scoring
+rejected it. `ladder()` keeps every rung instead:
+
+```python
+from kazsearch.ladder import ladder
+
+ladder("саһатымыз", cfg)   # ['саһатымыз', 'саһаты', 'саһат', 'саһа']
+ladder("маманда", cfg)     # ['маманда', 'маман', 'мама']
+ladder("кітабы", cfg)      # ['кітабы', 'кітаб', 'кітап']   ← sound-change repair
+```
+
+Index every rung and query with every rung, and the two sides meet whenever
+they agree at *any* depth — which no longer depends on the scorer making the
+same call for the inflected form and the base form. Measured on dictionary
+lookup this takes top-1 accuracy from 58% to 97%; see the kazdict README.
+
+This is **additive** — `stem()` is untouched, so its byte-for-byte parity with
+the Rust reference still holds.
+
+The cost is precision: deeper rungs are shorter and collide with unrelated
+words, so rungs carry their `steps` depth and callers are expected to rank by
+it rather than treat all rungs alike.
+
 ## Known limitations
 
 These are the **reference algorithm's**, reproduced faithfully — each was
