@@ -196,8 +196,37 @@ src/kazsearch/stemmer.py    track selection, fixed point, script dispatch
 src/kazsearch/script.py     script detection, Latin transliteration
 src/kazsearch/analyzer.py   tokenize → stopwords → stem (the kazakh_cfg pipeline)
 src/kazsearch/cli.py        stem / analyze / bench
-tests/parity.py             parity harness against the reference
+tests/parity.py             parity harness against the Rust reference
+tools/gen_lua_rules.py      emit rules.lua for the KOReader Kazakh plugin
+tools/parity_lua.py         parity harness against that Lua port
 ```
 
-Upstream is LGPL v3; the `core` crate this ports is MIT. `data/` is copied
-verbatim from the upstream repository.
+## The KOReader plugin
+
+`rules.py` is also the source of `rules.lua` in the
+[Kazakh KOReader plugin](https://github.com/koreader/koreader/tree/master/plugins/kazakh.koplugin),
+which ports the ladder to Lua. Two scripts keep the port honest:
+
+```bash
+python tools/gen_lua_rules.py --check ../koreader/plugins/kazakh.koplugin/rules.lua
+python tools/parity_lua.py --words tests/golden_words20k.tsv
+```
+
+The first fails if the generated suffix table is stale. The second runs both
+implementations over the same words and diffs the candidate lists — currently
+20,006/20,020 identical, with 14 single-character inputs differing by a
+documented policy and nothing unexplained.
+
+## Licence
+
+**LGPL-3.0-or-later**, following
+[pg-kazsearch](https://github.com/darkhanakh/pg-kazsearch), which this ports.
+
+Note that upstream is ambiguous about its own terms: the repository `LICENSE`
+and README say LGPL-3.0, while `core/Cargo.toml` — the crate actually ported
+here — declares MIT. This repository takes the more restrictive reading.
+
+`data/` is copied verbatim from upstream and derives from
+[Apertium-kaz](https://github.com/apertium/apertium-kaz) (GPL-3.0). It is used
+by the lexicon safety valve; the Lua port ships no lexicon and does not include
+any of it.
